@@ -13,7 +13,8 @@ maintaining the repo.
 | `.gitconfig` | `~/.gitconfig` | settings and aliases |
 | `.gitconfig-public` | `~/.gitconfig-public` | the email address used on public forges |
 | `.gitignore-global` | `~/.config/git/ignore` | ignore patterns for every repository |
-| `update.sh` | | copies the three files above into place (`just install`) |
+| `git-web` | `~/.config/git/git-web` | the script behind the `web` alias |
+| `update.sh` | | copies the four files above into place (`just install`) |
 | `docs/` | GitHub Pages | the docs site (`just docs` serves it locally) |
 
 ## Applying a change
@@ -25,7 +26,9 @@ Edit the file (`.gitconfig` is tab-indented), then:
 ```
 
 Each target is moved aside to `<name>.old` before the copy, so one generation
-of the previous version survives. Read back what `git` resolves to:
+of the previous version survives. `~/.gitconfig.local` isn't a target: it's the
+hook `.gitconfig` includes for settings this repo doesn't own, so `update.sh`
+must never write it. Read back what `git` resolves to:
 
 ```sh
 git config --list --show-origin

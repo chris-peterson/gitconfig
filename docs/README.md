@@ -20,6 +20,10 @@ That copies `.gitconfig` and `.gitconfig-public` into `$HOME`, and
 [where `git` looks for global ignore patterns](https://git-scm.com/docs/gitignore).
 Git reads those deployed copies, so run `./update.sh` again after every edit.
 
+It overwrites them, so keep anything of your own in `~/.gitconfig.local`, which
+`.gitconfig` includes when it exists and `update.sh` never touches. See
+[Extending](/contexts?id=extending).
+
 ## Settings
 
 `.gitconfig` is a tab-indented config file, editable with any text editor.
@@ -75,3 +79,13 @@ URL maps to its site) in the browser, via macOS `open`.
 ```bash
 git web
 ```
+
+Outside a repository, it opens the group (or GitHub owner) instead: run it in
+a directory of clones, such as `~/src/gitlab/my-group`, and it reads the group
+from the clones' `origin` URLs rather than guessing from the directory's name.
+A child directory that isn't a clone counts through the first clone inside it,
+so a directory of subgroups maps the same way.
+
+When the clones don't agree on one group, the one whose name matches the
+directory wins. With no such match, it lists the candidates, most common
+first, and exits without opening anything.
