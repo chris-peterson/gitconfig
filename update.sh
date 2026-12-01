@@ -8,6 +8,7 @@ cp ./.gitconfig-public ~/.gitconfig-public
 mkdir -p ~/.config/git
 mv -f ~/.config/git/ignore ~/.config/git/ignore.old 2>/dev/null
 cp ./.gitignore-global ~/.config/git/ignore
+cp ./git-web ~/.config/git/git-web
 
 echo 'global settings'
 echo ''

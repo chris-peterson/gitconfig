@@ -1,0 +1,117 @@
+#!/bin/sh
+# git web: open the forge page for the current project, or, outside a
+# repository, for the group (or owner) whose clones sit under this directory.
+#
+# The group is read from the clones' own origin URLs, not guessed from the
+# directory's name. When they don't agree on one, and no candidate's name
+# matches the directory's, it lists the candidates and exits.
+
+# Print "host path" for a remote URL in any form git accepts:
+#   git@host:group/project.git
+#   ssh://git@host:22/group/project.git
+#   https://host/group/project.git
+parse_remote() {
+	url=${1%/}
+	url=${url%.git}
+	case $url in
+	*://*)
+		rest=${url#*://}
+		authority=${rest%%/*}
+		path=${rest#"$authority"}
+		path=${path#/}
+		host=${authority##*@}
+		host=${host%%:*}
+		;;
+	*:*)
+		authority=${url%%:*}
+		path=${url#*:}
+		host=${authority##*@}
+		;;
+	*) return 1 ;;
+	esac
+	printf '%s %s\n' "$host" "$path"
+}
+
+browse() {
+	if command -v open >/dev/null 2>&1; then
+		open "$1"
+	else
+		xdg-open "$1"
+	fi
+}
+
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	url=$(git remote get-url origin) || exit
+	parsed=$(parse_remote "$url") || {
+		echo "git web: can't map origin ($url) to a web page" >&2
+		exit 1
+	}
+	browse "https://${parsed%% *}/${parsed#* }"
+	exit
+fi
+
+# Print one "host/group" line per directory below here: a child that is a
+# clone speaks for itself (a project of this group), and any other child
+# speaks through the first clone inside it (a subgroup's project), which
+# keeps a directory of a thousand clones down to one lookup per child.
+list_groups() {
+	for child in */; do
+		child=${child%/}
+		[ -d "$child" ] || continue
+		repo=
+		if [ -e "$child/.git" ]; then
+			repo=$child
+		else
+			for gitdir in "$child"/*/.git; do
+				[ -e "$gitdir" ] && repo=${gitdir%/.git} && break
+			done
+		fi
+		[ -n "$repo" ] || continue
+		url=$(git -C "$repo" remote get-url origin 2>/dev/null) || continue
+		parsed=$(parse_remote "$url") || continue
+		host=${parsed%% *}
+		path=${parsed#* }
+		# Drop one trailing path segment per directory between here and the clone.
+		rel=$repo
+		while [ -n "$rel" ]; do
+			case $path in
+			*/*) path=${path%/*} ;;
+			*) path= ;;
+			esac
+			case $rel in
+			*/*) rel=${rel#*/} ;;
+			*) rel= ;;
+			esac
+		done
+		printf '%s/%s\n' "$host" "$path"
+	done
+}
+
+candidates=$(list_groups)
+
+if [ -z "$candidates" ]; then
+	echo "git web: not in a repository, and no clones below $(pwd) to infer a group from" >&2
+	exit 1
+fi
+
+# "count host/group", most common first
+ranked=$(printf '%s\n' "$candidates" | sort | uniq -c | sort -rn)
+
+if [ "$(printf '%s\n' "$ranked" | wc -l)" -eq 1 ]; then
+	target=$(printf '%s\n' "$ranked" | awk '{print $2}')
+else
+	# An exact match: exactly one candidate whose last segment is this directory's name.
+	here=$(basename "$(pwd)")
+	exact=$(printf '%s\n' "$ranked" |
+		awk -v here="$here" '{ n = split($2, seg, "/"); if (tolower(seg[n]) == tolower(here)) print $2 }')
+	if [ -n "$exact" ] && [ "$(printf '%s\n' "$exact" | wc -l)" -eq 1 ]; then
+		target=$exact
+	else
+		echo "git web: clones below here belong to more than one group:" >&2
+		printf '%s\n' "$ranked" | awk '{ printf "  %s (%d)\n", $2, $1 }' >&2
+		exit 1
+	fi
+fi
+
+[ -n "$target" ] || exit 1
+browse "https://${target%/}"

@@ -43,6 +43,7 @@ the project.
 | --- | --- |
 | `~/.gitconfig` | what's shared across contexts: defaults, aliases, and the `includeIf` rules |
 | `~/.gitconfig-public` | the identity for personal forges |
+| `~/.gitconfig.local` | the hook for everything the shared base doesn't own, such as a work context's `includeIf` rules |
 | `~/.gitconfig-work` | the identity for an employer's forge |
 
 Each overlay is small, often just an email address, and they all have the same
@@ -101,38 +102,49 @@ git config --show-origin --get user.email
 The output names the file the value came from. Exit status 1 with no output
 means nothing matched.
 
-## Clone and mutate, don't fork
+## Extending
 
-The overlay idea applies to the config repositories themselves. A context that
-needs its own identity gets a small repository holding only what's specific to
-it, and its setup script clones the shared base and appends to what the base
-deploys:
+The overlay idea applies to the config repositories themselves. The shared base
+ends with an include of a file it never writes:
+
+```ini
+[include]
+	path = ~/.gitconfig.local
+```
+
+`git` skips an include whose file doesn't exist, so on a machine with only the
+base, the hook does nothing. A context that needs its own identity gets a small
+repository holding only what's specific to it, and that repository owns the
+hook. Its setup script writes its own files and nothing else:
 
 ```bash
 #! /bin/sh
 
-rm -rf gitconfig
-git clone https://forge.example.com/you/gitconfig
-cd gitconfig
-./update.sh          # deploys the shared base to ~
-
-cat >> ~/.gitconfig << 'EOF'
-
+# The hook: route work repositories to the work identity.
+cat > ~/.gitconfig.local << 'EOF'
 [includeIf "hasconfig:remote.*.url:git@work.example.com:*/**"]
 	path = ~/.gitconfig-work
 [includeIf "hasconfig:remote.*.url:https://work.example.com/**"]
 	path = ~/.gitconfig-work
 EOF
 
-cd ..
-cp ./.gitconfig-work ~/.gitconfig-work
+# The work identity.
+cat > ~/.gitconfig-work << 'EOF'
+[user]
+	email = you@work.example.com
+EOF
 ```
 
-The clone is thrown away and taken fresh each run, so improvements to the base
-reach every context the next time its script runs, and no context carries an
-edited copy of the base that has to be reconciled later. The mutation is an
-append to the *deployed* file rather than a patch to the checkout, which keeps
-the base repository clean enough to publish.
+Each repository owns its files outright, so either one deploys by overwriting,
+on its own, in any order: updating the base doesn't wipe the context, and
+updating the context doesn't need the base. The include comes last in the base,
+so a context can override a shared default. No context carries an edited copy
+of the base that has to be reconciled later, and the base stays clean enough to
+publish.
+
+Give the hook one owner. A second overlay, such as a tweak for one machine, is
+included from `~/.gitconfig.local` rather than written into it by a second
+repository.
 
 One thing has to go in the base rather than the overlay: anything that must
 apply *before* a remote exists. A `url.insteadOf` rewrite is the example, since
@@ -144,8 +156,9 @@ apply *before* a remote exists. A `url.insteadOf` rewrite is the example, since
 None of this is specific to `git`. Any tool you use across several contexts can
 be set up the same way:
 
-- **Publish the base, overlay the differences.** Clone the shared base at setup
-  time and append the per-context part; a forked copy of the base drifts.
+- **Publish the base, overlay the differences.** Give the base a hook for the
+  per-context part, and have the context fill it; a forked copy of the base
+  drifts.
 - **Select on a property of the work.** The repository's remote, the project
   file, the target account: something intrinsic to what you're operating on
   rather than ambient state like the working directory.
