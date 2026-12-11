@@ -3,8 +3,10 @@
 # repository, for the group (or owner) whose clones sit under this directory.
 #
 # The group is read from the clones' own origin URLs, not guessed from the
-# directory's name. When they don't agree on one, and no candidate's name
-# matches the directory's, it lists the candidates and exits.
+# directory's name. A directory of groups stands for the forge itself. When the
+# clones don't agree, the candidate named like the directory wins, else the one
+# more than half of them name; with neither, it asks which at a terminal, and
+# otherwise lists the candidates and exits.
 
 # Print "host path" for a remote URL in any form git accepts:
 #   git@host:group/project.git
@@ -52,8 +54,10 @@ fi
 
 # Print one "host/group" line per directory below here: a child that is a
 # clone speaks for itself (a project of this group), and any other child
-# speaks through the first clone inside it (a subgroup's project), which
-# keeps a directory of a thousand clones down to one lookup per child.
+# speaks through the first clone inside it, two levels down at most (a
+# subgroup's project, or a forge's group's project from a directory of
+# forges), which keeps a directory of a thousand clones down to one lookup per
+# child. A directory at or above a forge's top level prints the bare host.
 list_groups() {
 	for child in */; do
 		child=${child%/}
@@ -62,7 +66,7 @@ list_groups() {
 		if [ -e "$child/.git" ]; then
 			repo=$child
 		else
-			for gitdir in "$child"/*/.git; do
+			for gitdir in "$child"/*/.git "$child"/*/*/.git; do
 				[ -e "$gitdir" ] && repo=${gitdir%/.git} && break
 			done
 		fi
@@ -83,7 +87,7 @@ list_groups() {
 			*) rel= ;;
 			esac
 		done
-		printf '%s/%s\n' "$host" "$path"
+		printf '%s\n' "$host${path:+/$path}"
 	done
 }
 
@@ -104,8 +108,19 @@ else
 	here=$(basename "$(pwd)")
 	exact=$(printf '%s\n' "$ranked" |
 		awk -v here="$here" '{ n = split($2, seg, "/"); if (tolower(seg[n]) == tolower(here)) print $2 }')
+	# A majority: strays filed beside a group's checkouts don't outvote it.
+	majority=$(printf '%s\n' "$ranked" |
+		awk 'NR == 1 { top = $1; name = $2 } { total += $1 } END { if (top * 2 > total) print name }')
 	if [ -n "$exact" ] && [ "$(printf '%s\n' "$exact" | wc -l)" -eq 1 ]; then
 		target=$exact
+	elif [ -n "$majority" ]; then
+		target=$majority
+	elif [ -t 0 ] && [ -t 2 ]; then
+		printf '%s\n' "$ranked" | awk '{ printf "  %d) %s (%d)\n", NR, $2, $1 }' >&2
+		printf 'git web: open which? ' >&2
+		read -r pick || exit 1
+		target=$(printf '%s\n' "$ranked" | awk -v pick="$pick" 'NR == pick { print $2 }')
+		[ -n "$target" ] || { echo "git web: no candidate $pick" >&2; exit 1; }
 	else
 		echo "git web: clones below here belong to more than one group:" >&2
 		printf '%s\n' "$ranked" | awk '{ printf "  %s (%d)\n", $2, $1 }' >&2
@@ -114,4 +129,4 @@ else
 fi
 
 [ -n "$target" ] || exit 1
-browse "https://${target%/}"
+browse "https://$target"

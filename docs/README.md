@@ -84,8 +84,11 @@ Outside a repository, it opens the group (or GitHub owner) instead: run it in
 a directory of clones, such as `~/src/gitlab/my-group`, and it reads the group
 from the clones' `origin` URLs rather than guessing from the directory's name.
 A child directory that isn't a clone counts through the first clone inside it,
-so a directory of subgroups maps the same way.
+so a directory of subgroups maps the same way. A directory of groups, such as
+`~/src/gitlab`, opens the forge's own front page.
 
 When the clones don't agree on one group, the one whose name matches the
-directory wins. With no such match, it lists the candidates, most common
-first, and exits without opening anything.
+directory wins, and otherwise the one most of them belong to, so a few stray
+clones beside a group's checkouts don't hide it. With neither, as in a
+directory holding one folder per forge, it asks which to open at a terminal,
+and elsewhere lists the candidates, most common first, and exits.
